@@ -668,11 +668,32 @@ class Main(QMainWindow):
         self.save_cfg()
 
     def update_clicked(self):
-        """The header button / tray item: open the offer when one is pending, otherwise check now."""
+        """The header button / tray item: with a newer version pending the click itself starts the update."""
         if self.release:
-            self.offer_update(self.release)
+            self.run_update(self.release)
         else:
             self.check_updates(manual=True)
+
+    @staticmethod
+    def update_plan(rel):
+        """How this install can update itself: ('setup'|'portable', asset), ('preparing', None) while the release
+        files are still being built, or ('page', None) when the download has to be done by hand."""
+        if updater.installed_by_setup():
+            a = updater.setup_asset(rel)
+            return ("setup", a) if a else ("preparing", None)
+        if updater.portable_swappable():
+            a = updater.portable_asset(rel)
+            return ("portable", a) if a else ("preparing", None)
+        return ("page", None)
+
+    def run_update(self, rel):
+        kind, asset = self.update_plan(rel)
+        if asset:
+            self.start_download(asset, kind)
+        elif kind == "preparing":
+            QMessageBox.information(self, self.t("title"), self.t("upd_preparing").format(v=rel["version"]))
+        else:
+            self.offer_update(rel)
 
     def check_updates(self, manual):
         self.btnUpdate.setEnabled(False)
@@ -699,7 +720,7 @@ class Main(QMainWindow):
             if manual:
                 QMessageBox.information(self, self.t("title"), self.t("upd_latest").format(v=__version__))
         elif manual:
-            self.offer_update(release)
+            self.run_update(release)
         elif self.cfg["notified_version"] != release["version"]:        # tell about each new version once
             self.cfg["notified_version"] = release["version"]
             self.save_cfg()
@@ -709,11 +730,12 @@ class Main(QMainWindow):
         r = self.release
         self.btnUpdate.setText(self.t("upd_button_new").format(v=r["version"]) if r else self.t("upd_check"))
         self.btnUpdate.setObjectName("primary" if r else "")
+        self.btnUpdate.setToolTip(r["notes"].strip()[:700] if r else "")        # release notes on hover
         self.btnUpdate.style().unpolish(self.btnUpdate)
         self.btnUpdate.style().polish(self.btnUpdate)
 
     def offer_update(self, rel):
-        in_place = updater.installed_by_setup() and updater.setup_asset(rel)
+        """Builds that cannot update themselves (macOS, source runs, read-only folders): point to the download."""
         box = QMessageBox(self)
         box.setWindowTitle(self.t("title"))
         box.setIcon(QMessageBox.Information)
@@ -722,18 +744,16 @@ class Main(QMainWindow):
         notes = rel["notes"].strip()
         if notes:
             box.setDetailedText(notes)
-        go = box.addButton(self.t("upd_now") if in_place else self.t("upd_page"), QMessageBox.AcceptRole)
+        go = box.addButton(self.t("upd_page"), QMessageBox.AcceptRole)
         box.addButton(self.t("upd_later"), QMessageBox.RejectRole)
         box.exec()
-        if box.clickedButton() is not go:
-            return
-        if in_place:
-            self.start_download(updater.setup_asset(rel))
-        else:
+        if box.clickedButton() is go:
             webbrowser.open(rel["page"])
 
-    def start_download(self, asset):
-        dest = str(Path(tempfile.mkdtemp(prefix="gmk67-update-")) / "GMK67Control-Setup.exe")
+    def start_download(self, asset, kind):
+        name = "GMK67Control-Setup.exe" if kind == "setup" else "GMK67Control.exe"
+        dest = str(Path(tempfile.mkdtemp(prefix="gmk67-update-")) / name)
+        self._dl_kind = kind
         dlg = QProgressDialog(self.t("upd_downloading"), self.t("upd_cancel"), 0, 100, self)
         dlg.setWindowTitle(self.t("title"))
         dlg.setMinimumDuration(0)
@@ -771,9 +791,18 @@ class Main(QMainWindow):
             msg = self.t("upd_hash") if "checksum" in error else f"{self.t('upd_error')}\n\n{error}"
             QMessageBox.warning(self, self.t("title"), msg)
             return
-        # silent install over the current one; Inno closes this app and starts the new one minimized
         flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        subprocess.Popen([path, "/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART"], creationflags=flags, close_fds=True)
+        if self._dl_kind == "setup":
+            # silent install over the current one; Inno closes this app and starts the new one minimized
+            subprocess.Popen([path, "/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART"], creationflags=flags,
+                             close_fds=True)
+        else:
+            try:
+                exe = updater.swap_portable(path)
+            except OSError as e:
+                QMessageBox.warning(self, self.t("title"), f"{self.t('upd_error')}\n\n{e}")
+                return
+            subprocess.Popen([str(exe), "--minimized"], creationflags=flags, close_fds=True)   # waits for our lock
         self.quit_app()
 
     def toggle_autostart(self, on):
@@ -1015,8 +1044,9 @@ class Main(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     lock = QLockFile(str(Path(tempfile.gettempdir()) / "gmk67control.lock"))
-    if not lock.tryLock(0):                       # already running (maybe hidden in the tray)
-        sys.exit(0)
+    if not lock.tryLock(3000):                    # already running (maybe hidden in the tray); 3 s grace so an
+        sys.exit(0)                               # updated copy can start while the old one is still closing
+    updater.cleanup_old()                         # leftover <exe>.old from a portable self-update
     app.setStyle("Fusion")
     app.setWindowIcon(app_icon())
     app.setQuitOnLastWindowClosed(False)

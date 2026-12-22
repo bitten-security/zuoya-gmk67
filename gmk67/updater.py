@@ -1,7 +1,9 @@
 """Update check against the public GitHub releases of this project (no extra dependencies)."""
 import hashlib
 import json
+import os
 import re
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -46,6 +48,36 @@ def installed_by_setup():
 
 def setup_asset(release):
     return release["assets"].get("GMK67Control-Setup.exe")
+
+
+def portable_asset(release):
+    return release["assets"].get("GMK67Control.exe")
+
+
+def portable_swappable():
+    """True for the portable Windows exe sitting in a folder the user can write to (it replaces itself)."""
+    return sys.platform == "win32" and getattr(sys, "frozen", False) and not installed_by_setup() \
+        and os.access(Path(sys.executable).parent, os.W_OK)
+
+
+def swap_portable(new_file):
+    """Replaces the running exe with new_file. Windows lets a running exe be renamed but not overwritten, so the
+    old one is renamed to <exe>.old (removed by cleanup_old on the next start). Returns the exe path."""
+    cur = Path(sys.executable)
+    old = cur.with_name(cur.name + ".old")
+    old.unlink(missing_ok=True)
+    os.replace(cur, old)
+    try:
+        shutil.move(str(new_file), str(cur))
+    except Exception:
+        os.replace(old, cur)                  # put the old one back if the new one could not be placed
+        raise
+    return cur
+
+
+def cleanup_old():
+    if getattr(sys, "frozen", False):
+        Path(sys.executable).with_name(Path(sys.executable).name + ".old").unlink(missing_ok=True)
 
 
 def download(asset, dest, progress=None, timeout=30):

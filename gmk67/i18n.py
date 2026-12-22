@@ -17,6 +17,8 @@ TEXT = {
            "upd_button_new": "Atualizar para v{v}", "upd_auto": "Verificar atualizações ao iniciar",
            "upd_latest": "Você já está na versão mais recente (v{v}).",
            "upd_available": "A versão v{v} está disponível.", "upd_current": "Versão instalada: v{v}.",
+           "upd_preparing": "Os arquivos da v{v} ainda estão sendo preparados no GitHub. "
+                            "Tente de novo em alguns minutos.",
            "upd_now": "Atualizar agora", "upd_page": "Abrir página de download", "upd_later": "Depois",
            "upd_downloading": "Baixando a atualização…", "upd_cancel": "Cancelar",
            "upd_error": "Não foi possível verificar ou baixar a atualização.",
@@ -59,6 +61,7 @@ TEXT = {
            "upd_button_new": "Update to v{v}", "upd_auto": "Check for updates at start",
            "upd_latest": "You are on the latest version (v{v}).",
            "upd_available": "Version v{v} is available.", "upd_current": "Installed version: v{v}.",
+           "upd_preparing": "The files of v{v} are still being built on GitHub. Try again in a few minutes.",
            "upd_now": "Update now", "upd_page": "Open download page", "upd_later": "Later",
            "upd_downloading": "Downloading the update…", "upd_cancel": "Cancel",
            "upd_error": "Could not check for or download the update.",
