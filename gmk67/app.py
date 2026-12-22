@@ -3,16 +3,20 @@ import os
 import sys
 from pathlib import Path
 
+import subprocess
 import tempfile
+import threading
+import time
+import webbrowser
 
-from PySide6.QtCore import QLockFile, Qt, QTimer
+from PySide6.QtCore import QLockFile, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QIcon
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMainWindow,
-                               QMenu, QPlainTextEdit, QProgressBar, QPushButton, QSlider, QSpinBox,
-                               QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
+                               QMenu, QMessageBox, QPlainTextEdit, QProgressBar, QProgressDialog, QPushButton,
+                               QSlider, QSpinBox, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
-from . import __version__
+from . import __version__, updater
 from .i18n import TEXT
 from .keyboard_widget import KeyboardWidget
 from .protocol import (EFFECTS, KEYS, MACRO_BASE, MACRO_END, MEDIA, MIN_DELAY_MS, PID, VID, Keyboard,
@@ -50,6 +54,9 @@ def load_cfg():
     cfg.setdefault("macros", [])
     cfg.setdefault("remap", {})
     cfg.setdefault("theme", DEFAULT_THEME)
+    cfg.setdefault("check_updates", True)
+    cfg.setdefault("last_update_check", 0)
+    cfg.setdefault("notified_version", "")
     return cfg
 
 
@@ -68,9 +75,15 @@ def swatch(hex_color):
 
 
 class Main(QMainWindow):
+    updateResult = Signal(object, str, bool)        # release or None, error text, manual check
+    dlProgress = Signal(int, int)
+    dlDone = Signal(str, str)                       # downloaded file, error text
+
     def __init__(self):
         super().__init__()
         self.cfg = load_cfg()
+        self.release = None                          # newer release found by the update check, if any
+        self._dl_dialog = None
         set_theme(self.cfg["theme"])
         QApplication.instance().setStyleSheet(build_qss())
         self.kb = Keyboard()
@@ -89,6 +102,11 @@ class Main(QMainWindow):
         self.poll = QTimer(self, interval=3000)
         self.poll.timeout.connect(self.refresh_status)
         self.poll.start()
+        self.updateResult.connect(self.on_update_result)
+        self.dlProgress.connect(self.on_dl_progress)
+        self.dlDone.connect(self.on_dl_done)
+        if self.cfg["check_updates"] and time.time() - self.cfg["last_update_check"] > 12 * 3600:
+            QTimer.singleShot(5000, lambda: self.check_updates(manual=False))     # quietly, a few seconds after start
 
     def t(self, k):
         return TEXT[self.cfg["lang"]][k]
@@ -118,6 +136,10 @@ class Main(QMainWindow):
         head.addSpacing(6)
         head.addWidget(self.chipDongle)
         head.addSpacing(14)
+        self.btnUpdate = QPushButton()
+        self.btnUpdate.clicked.connect(self.update_clicked)
+        head.addWidget(self.btnUpdate)
+        head.addSpacing(10)
         self.chkAuto = QCheckBox()
         self.chkAuto.setChecked(autostart_enabled())
         self.chkAuto.toggled.connect(self.toggle_autostart)
@@ -589,9 +611,14 @@ class Main(QMainWindow):
         self.actAuto = QAction(self, checkable=True)
         self.actAuto.setChecked(self.chkAuto.isChecked())
         self.actAuto.toggled.connect(self.chkAuto.setChecked)
+        self.actUpdate = QAction(self)
+        self.actUpdate.triggered.connect(lambda: self.update_clicked())
+        self.actAutoCheck = QAction(self, checkable=True)
+        self.actAutoCheck.setChecked(self.cfg["check_updates"])
+        self.actAutoCheck.toggled.connect(self.toggle_auto_check)
         self.actQuit = QAction(self)
         self.actQuit.triggered.connect(self.quit_app)
-        for a in (self.actOpen, self.actAuto):
+        for a in (self.actOpen, self.actAuto, self.actUpdate, self.actAutoCheck):
             menu.addAction(a)
         menu.addSeparator()
         menu.addAction(self.actQuit)
@@ -635,6 +662,120 @@ class Main(QMainWindow):
                 hx = sw.styleSheet().split("background:")[1].split(";")[0]
                 sw.setStyleSheet(f"background:{hx}; border:1px solid {pal()['button_border']}; border-radius:13px;")
 
+    # --------------------------------------------------------------- updates
+    def toggle_auto_check(self, on):
+        self.cfg["check_updates"] = bool(on)
+        self.save_cfg()
+
+    def update_clicked(self):
+        """The header button / tray item: open the offer when one is pending, otherwise check now."""
+        if self.release:
+            self.offer_update(self.release)
+        else:
+            self.check_updates(manual=True)
+
+    def check_updates(self, manual):
+        self.btnUpdate.setEnabled(False)
+        self.btnUpdate.setText(self.t("upd_checking"))
+
+        def work():
+            try:
+                self.updateResult.emit(updater.check(__version__), "", manual)
+            except Exception as e:                       # offline, rate limit, bad answer…
+                self.updateResult.emit(None, str(e), manual)
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_update_result(self, release, error, manual):
+        self.btnUpdate.setEnabled(True)
+        if not error:
+            self.cfg["last_update_check"] = time.time()
+            self.save_cfg()
+        self.release = release
+        self.paint_update_button()
+        if error:
+            if manual:
+                QMessageBox.warning(self, self.t("title"), f"{self.t('upd_error')}\n\n{error}")
+        elif release is None:
+            if manual:
+                QMessageBox.information(self, self.t("title"), self.t("upd_latest").format(v=__version__))
+        elif manual:
+            self.offer_update(release)
+        elif self.cfg["notified_version"] != release["version"]:        # tell about each new version once
+            self.cfg["notified_version"] = release["version"]
+            self.save_cfg()
+            self.tray.showMessage(self.t("title"), self.t("upd_available").format(v=release["version"]), app_icon(), 6000)
+
+    def paint_update_button(self):
+        r = self.release
+        self.btnUpdate.setText(self.t("upd_button_new").format(v=r["version"]) if r else self.t("upd_check"))
+        self.btnUpdate.setObjectName("primary" if r else "")
+        self.btnUpdate.style().unpolish(self.btnUpdate)
+        self.btnUpdate.style().polish(self.btnUpdate)
+
+    def offer_update(self, rel):
+        in_place = updater.installed_by_setup() and updater.setup_asset(rel)
+        box = QMessageBox(self)
+        box.setWindowTitle(self.t("title"))
+        box.setIcon(QMessageBox.Information)
+        box.setText(self.t("upd_available").format(v=rel["version"]) + "\n" +
+                    self.t("upd_current").format(v=__version__))
+        notes = rel["notes"].strip()
+        if notes:
+            box.setDetailedText(notes)
+        go = box.addButton(self.t("upd_now") if in_place else self.t("upd_page"), QMessageBox.AcceptRole)
+        box.addButton(self.t("upd_later"), QMessageBox.RejectRole)
+        box.exec()
+        if box.clickedButton() is not go:
+            return
+        if in_place:
+            self.start_download(updater.setup_asset(rel))
+        else:
+            webbrowser.open(rel["page"])
+
+    def start_download(self, asset):
+        dest = str(Path(tempfile.mkdtemp(prefix="gmk67-update-")) / "GMK67Control-Setup.exe")
+        dlg = QProgressDialog(self.t("upd_downloading"), self.t("upd_cancel"), 0, 100, self)
+        dlg.setWindowTitle(self.t("title"))
+        dlg.setMinimumDuration(0)
+        dlg.setAutoClose(False)
+        dlg.setAutoReset(False)
+        dlg.setValue(0)
+        dlg.canceled.connect(lambda: setattr(self, "_dl_cancel", True))
+        self._dl_dialog, self._dl_cancel = dlg, False
+
+        def work():
+            try:
+                def progress(done, total):
+                    if self._dl_cancel:
+                        raise InterruptedError
+                    self.dlProgress.emit(done, total)
+                updater.download(asset, dest, progress)
+                self.dlDone.emit(dest, "")
+            except InterruptedError:
+                self.dlDone.emit("", "cancelled")
+            except Exception as e:
+                self.dlDone.emit("", str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_dl_progress(self, done, total):
+        if self._dl_dialog and total:
+            self._dl_dialog.setValue(int(done * 100 / total))
+
+    def on_dl_done(self, path, error):
+        if self._dl_dialog:
+            self._dl_dialog.close()
+            self._dl_dialog = None
+        if error == "cancelled":
+            return
+        if error:
+            msg = self.t("upd_hash") if "checksum" in error else f"{self.t('upd_error')}\n\n{error}"
+            QMessageBox.warning(self, self.t("title"), msg)
+            return
+        # silent install over the current one; Inno closes this app and starts the new one minimized
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        subprocess.Popen([path, "/SILENT", "/CLOSEAPPLICATIONS", "/NORESTART"], creationflags=flags, close_fds=True)
+        self.quit_app()
+
     def toggle_autostart(self, on):
         try:
             set_autostart(on)
@@ -651,6 +792,10 @@ class Main(QMainWindow):
         self.actOpen.setText(self.t("tray_open"))
         self.actAuto.setText(self.t("autostart"))
         self.actQuit.setText(self.t("tray_quit"))
+        self.actUpdate.setText(self.t("upd_check"))
+        self.actAutoCheck.setText(self.t("upd_auto"))
+        if self.btnUpdate.isEnabled():
+            self.paint_update_button()
         self.title.setText(self.t("title"))
         self.subtitle.setText(f"{self.t('subtitle')} · v{__version__}")
         self.tabs.setTabText(0, self.t("tab_fx"))

@@ -16,6 +16,7 @@ Open-source replacement for the vendor driver of the **Zuoya GMK67** keyboard (U
 - **WIN / MAC layout** (swaps Win and Alt).
 - **Profiles**, English / Português, system tray, start with Windows.
 - **6 themes**: Dark, Light, Midnight, Neon, Forest, Sunset (selector in the header).
+- **Update check**: asks the public GitHub releases for a newer version (at start, at most every 12 h, and from the header button / tray menu; can be turned off in the tray menu). Windows installs update in place after verifying the SHA-256 published by GitHub; other builds open the download page. Nothing else is sent.
 - Knob shows the Windows volume and mute state; connection indicators (USB / 2.4G) with the USB polling rate (read-only).
 
 ### Limits

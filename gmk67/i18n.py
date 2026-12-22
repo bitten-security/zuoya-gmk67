@@ -13,6 +13,14 @@ TEXT = {
            "led_info": "Luzes ao lado da Fn: a de cima mostra o modo de conexão (branca em 2.4G), a de baixo é a "
                        "bateria (vermelha = baixa, verde = ok). São do próprio teclado; não dá para ler o nível "
                        "nem alterar por software.",
+           "upd_check": "Verificar atualizações", "upd_checking": "Verificando…",
+           "upd_button_new": "Atualizar para v{v}", "upd_auto": "Verificar atualizações ao iniciar",
+           "upd_latest": "Você já está na versão mais recente (v{v}).",
+           "upd_available": "A versão v{v} está disponível.", "upd_current": "Versão instalada: v{v}.",
+           "upd_now": "Atualizar agora", "upd_page": "Abrir página de download", "upd_later": "Depois",
+           "upd_downloading": "Baixando a atualização…", "upd_cancel": "Cancelar",
+           "upd_error": "Não foi possível verificar ou baixar a atualização.",
+           "upd_hash": "O arquivo baixado não confere com o publicado no GitHub e foi descartado. Nada foi instalado.",
            "tab_test": "Teste de teclas", "t_now": "Pressionadas", "t_max": "Máximo simultâneo",
            "t_reset": "Zerar máximo",
            "t_hint": "Segure ao mesmo tempo as teclas do seu jogo (por exemplo W + A + Espaço). Cada tecla que o "
@@ -47,6 +55,15 @@ TEXT = {
            "led_info": "Lights beside Fn: the top one shows the connection mode (white on 2.4G), the bottom one is "
                        "the battery (red = low, green = ok). They belong to the keyboard; software can neither "
                        "read the level nor change them.",
+           "upd_check": "Check for updates", "upd_checking": "Checking…",
+           "upd_button_new": "Update to v{v}", "upd_auto": "Check for updates at start",
+           "upd_latest": "You are on the latest version (v{v}).",
+           "upd_available": "Version v{v} is available.", "upd_current": "Installed version: v{v}.",
+           "upd_now": "Update now", "upd_page": "Open download page", "upd_later": "Later",
+           "upd_downloading": "Downloading the update…", "upd_cancel": "Cancel",
+           "upd_error": "Could not check for or download the update.",
+           "upd_hash": "The downloaded file does not match the one published on GitHub and was discarded. "
+                       "Nothing was installed.",
            "tab_test": "Key test", "t_now": "Held", "t_max": "Max at once", "t_reset": "Reset max",
            "t_hint": "Hold the keys of your game together (for example W + A + Space). Every key Windows receives "
                      "lights up green; if a held key does not light up, it never reached the PC.",

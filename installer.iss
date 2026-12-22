@@ -21,6 +21,8 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 LicenseFile=LICENSE
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -42,3 +44,5 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\GMK67Control.exe"; Description: "{cm:LaunchProgram,Zuoya GMK67 Control}"; Flags: nowait postinstall skipifsilent
+; in-app update (silent install): bring the app back in the tray
+Filename: "{app}\GMK67Control.exe"; Parameters: "--minimized"; Flags: nowait; Check: WizardSilent
