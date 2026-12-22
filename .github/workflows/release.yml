@@ -34,11 +34,12 @@ jobs:
 
   macos:                      # experimental: built in CI, never tested on a real Mac by the author
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: macos-14      # Apple silicon
             arch: arm64
-          - os: macos-13      # Intel
+          - os: macos-15-intel # Intel
             arch: x86_64
     runs-on: ${{ matrix.os }}
     steps:
