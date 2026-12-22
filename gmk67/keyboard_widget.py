@@ -19,8 +19,9 @@ class KeyboardWidget(QWidget):
 
     KNOB = {"x": 727, "y": 26, "w": 50, "h": 50}      # rotary knob, top right (not part of the LED matrix)
 
-    def __init__(self):
+    def __init__(self, interactive=True):
         super().__init__()
+        self.interactive = interactive      # False: display only (key test), clicks do nothing
         self.keys = LAYOUT["keys"]
         self.knob_selected = False
         self.link = None          # "usb" / "dongle" / None, set by the window
@@ -56,7 +57,7 @@ class KeyboardWidget(QWidget):
         return None
 
     def mousePressEvent(self, e):
-        if e.button() != Qt.LeftButton:
+        if e.button() != Qt.LeftButton or not self.interactive:
             return
         if self._rect({"x": 606, "y": 229, "w": 16, "h": 38}).contains(e.position()):
             self.indicatorClicked.emit()

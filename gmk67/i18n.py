@@ -13,6 +13,11 @@ TEXT = {
            "led_info": "Luzes ao lado da Fn: a de cima mostra o modo de conexão (branca em 2.4G), a de baixo é a "
                        "bateria (vermelha = baixa, verde = ok). São do próprio teclado; não dá para ler o nível "
                        "nem alterar por software.",
+           "tab_test": "Teste de teclas", "t_now": "Pressionadas", "t_max": "Máximo simultâneo",
+           "t_reset": "Zerar máximo",
+           "t_hint": "Segure ao mesmo tempo as teclas do seu jogo (por exemplo W + A + Espaço). Cada tecla que o "
+                     "Windows recebe acende em verde; se uma tecla segurada não acender, ela não chegou ao PC.",
+           "t_na": "O teste de teclas só está disponível no Windows.",
            "theme": "Tema", "autostart": "Iniciar com o Windows", "tray_open": "Abrir", "tray_quit": "Sair",
            "tray_hint": "O app continua na bandeja do sistema. Use o ícone para abrir ou sair.",
            "os_label": "Layout do sistema (troca Win/Alt como no Mac):",
@@ -42,6 +47,10 @@ TEXT = {
            "led_info": "Lights beside Fn: the top one shows the connection mode (white on 2.4G), the bottom one is "
                        "the battery (red = low, green = ok). They belong to the keyboard; software can neither "
                        "read the level nor change them.",
+           "tab_test": "Key test", "t_now": "Held", "t_max": "Max at once", "t_reset": "Reset max",
+           "t_hint": "Hold the keys of your game together (for example W + A + Space). Every key Windows receives "
+                     "lights up green; if a held key does not light up, it never reached the PC.",
+           "t_na": "The key test is only available on Windows.",
            "theme": "Theme", "autostart": "Start with Windows", "tray_open": "Open", "tray_quit": "Quit",
            "tray_hint": "The app keeps running in the system tray. Use its icon to open or quit.",
            "os_label": "System layout (swaps Win/Alt like on a Mac):",

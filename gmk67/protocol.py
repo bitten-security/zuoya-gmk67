@@ -159,6 +159,12 @@ class Keyboard:
         time.sleep(0.03)
         self.dev.get_feature_report(0, 65)
 
+    def _end(self):
+        """Closes a write like the vendor app: 04 02 commits what was sent, 04 f0 ends the session. Without the
+        commit the keyboard only picks the new setting up on the next transaction."""
+        self._send([4, 0x02])
+        self._send([4, 0xF0])
+
     def set_light(self, effect, rgb=(255, 255, 255), random_color=False, brightness=16, speed=11, direction=0):
         """brightness / speed are 1..16 (as observed from the vendor app)."""
         r, g, b = rgb
@@ -166,7 +172,7 @@ class Keyboard:
         self._send([4, 0x13, 0, 0, 0, 0, 0, 0, 1])
         self._send([effect, r, g, b, 0, 0, 0, 0, 1 if random_color else 0,
                     max(1, min(16, brightness)), max(1, min(16, speed)), direction, 0, 0, 0xAA, 0x55])
-        self._send([4, 0xF0])
+        self._end()
 
     def write_macros(self, macros):
         """macros: [(events, delay_ms)] stored in slots 0..n-1 (command 0x19 / 0x15, same 9-page layout)."""
@@ -192,7 +198,7 @@ class Keyboard:
             self._send([4, cmd, 0, 0, 0, 0, 0, 0, 9])
             for i in range(9):
                 self._send(list(data[i * 64:(i + 1) * 64]))
-            self._send([4, 0xF0])
+            self._end()
 
     def set_custom(self, colors, brightness=15):
         """Per-key colors. colors: {light_index: (r, g, b)}. Data is 9 pages of 64 bytes, 4 bytes per key
@@ -206,8 +212,8 @@ class Keyboard:
         self._send([4, 0x23, 0, 0, 0, 0, 0, 0, 9])
         for i in range(9):
             self._send(list(data[i * 64:(i + 1) * 64]))
-        self._send([4, 0xF0])
+        self._end()
         self._send([4, 0x18])
         self._send([4, 0x13, 0, 0, 0, 0, 0, 0, 1])
         self._send([0x80, 0xFF, 0, 0, 0, 0, 0, 0, 1, max(1, min(16, brightness)), 0x0F, 0, 0, 0, 0xAA, 0x55])
-        self._send([4, 0xF0])
+        self._end()

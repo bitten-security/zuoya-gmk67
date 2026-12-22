@@ -19,6 +19,7 @@ from .protocol import (EFFECTS, KEYS, MACRO_BASE, MACRO_END, MEDIA, MIN_DELAY_MS
                        build_macro_area, entry_key, entry_macro, entry_media, text_to_events)
 from .theme import DEFAULT as DEFAULT_THEME
 from .theme import PALETTE, THEMES, build_qss, pal, set_theme
+from .keytest import AVAILABLE, KeyState
 from .osint import autostart_enabled, set_autostart, store_dir
 from .usbrate import polling_rates
 
@@ -143,6 +144,7 @@ class Main(QMainWindow):
         self.tabs.addTab(self.build_keys_tab(), "")
         self.tabs.addTab(self.build_macros_tab(), "")
         self.tabs.addTab(self.build_funcs_tab(), "")
+        self.tabs.addTab(self.build_test_tab(), "")
         self.tabs.currentChanged.connect(self.tab_changed)
         body.addWidget(self.tabs, 1)
         body.addWidget(self.build_profiles(), 0)
@@ -452,6 +454,59 @@ class Main(QMainWindow):
         self.funcs_paint()
         return page
 
+    # -------------------------------------------------------------- key test
+    def build_test_tab(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 12, 0, 0)
+        c = card()
+        v = QVBoxLayout(c)
+        v.setContentsMargins(16, 14, 16, 14)
+        self.tHint = QLabel()
+        self.tHint.setObjectName("subtitle")
+        self.tHint.setWordWrap(True)
+        v.addWidget(self.tHint)
+        self.board3 = KeyboardWidget(interactive=False)
+        v.addWidget(self.board3, 1)
+        row = QHBoxLayout()
+        self.tNow, self.tMax, self.tNames = QLabel(), QLabel(), QLabel()
+        self.tNames.setObjectName("subtitle")
+        self.bTReset = QPushButton()
+        self.bTReset.clicked.connect(self.test_reset)
+        for w in (self.tNow, self.tMax):
+            row.addWidget(w)
+            row.addSpacing(18)
+        row.addWidget(self.tNames, 1)
+        row.addWidget(self.bTReset)
+        v.addLayout(row)
+        lay.addWidget(c, 1)
+        self.keystate = KeyState(self.board3.keys)
+        self.test_max = 0
+        self.test_last = frozenset()
+        self.test_timer = QTimer(self, interval=5)              # 200 reads per second
+        self.test_timer.timeout.connect(self.test_poll)
+        return page
+
+    def test_poll(self):
+        down = frozenset(self.keystate.pressed())
+        if down == self.test_last:
+            return
+        self.test_last = down
+        self.test_max = max(self.test_max, len(down))
+        self.board3.colors = {i: (60, 200, 110) for i in down}
+        self.board3.update()
+        self.test_texts()
+
+    def test_texts(self):
+        names = ", ".join(sorted(self.keystate.names[i].upper() for i in self.test_last))
+        self.tNow.setText(f"{self.t('t_now')}: {len(self.test_last)}")
+        self.tMax.setText(f"{self.t('t_max')}: {self.test_max}")
+        self.tNames.setText(names)
+
+    def test_reset(self):
+        self.test_max = len(self.test_last)
+        self.test_texts()
+
     def funcs_fill(self):
         self.fFunc.clear()
         self.fFunc.addItems(list(KEYS if self.fCat.currentData() == "key" else MEDIA))
@@ -602,6 +657,10 @@ class Main(QMainWindow):
         self.tabs.setTabText(1, self.t("tab_keys"))
         self.tabs.setTabText(2, self.t("tab_macros"))
         self.tabs.setTabText(3, self.t("tab_funcs"))
+        self.tabs.setTabText(4, self.t("tab_test"))
+        self.tHint.setText(self.t("t_hint") if AVAILABLE else self.t("t_na"))
+        self.bTReset.setText(self.t("t_reset"))
+        self.test_texts()
         self.fCat.setItemText(0, self.t("f_keys"))
         self.fCat.setItemText(1, self.t("f_media"))
         for w, k in ((self.fHint, "f_hint"), (self.bFApply, "f_apply"), (self.bFReset, "f_reset"),
@@ -658,6 +717,10 @@ class Main(QMainWindow):
     def tab_changed(self, i):
         self.cfg["tab"] = i
         self.save_cfg()
+        if i == 4 and AVAILABLE:                  # key test only polls while its tab is visible
+            self.test_timer.start()
+        else:
+            self.test_timer.stop()
 
     # --------------------------------------------------------------- effects
     def paint_buttons(self):
